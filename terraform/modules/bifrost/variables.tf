@@ -1,0 +1,511 @@
+# --- Deployment target ---
+variable "cloud_provider" {
+  description = "Cloud provider to deploy on"
+  type        = string
+  validation {
+    condition     = contains(["aws", "gcp", "azure", "kubernetes"], var.cloud_provider)
+    error_message = "cloud_provider must be one of: aws, gcp, azure, kubernetes"
+  }
+}
+
+variable "service" {
+  description = "Cloud service to deploy on. AWS: ecs, eks. GCP: gke, cloud-run. Azure: aks, aci. Kubernetes: deployment."
+  type        = string
+  validation {
+    condition     = contains(["ecs", "eks", "gke", "cloud-run", "aks", "aci", "deployment"], var.service)
+    error_message = "service must be one of: ecs, eks, gke, cloud-run, aks, aci, deployment"
+  }
+}
+
+# --- Config: bring your own ---
+variable "config_json" {
+  description = "Complete Bifrost config.json as a string. Can be combined with individual config variables (variables override matching keys)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "config_json_file" {
+  description = "Path to a Bifrost config.json file. Can be combined with individual config variables (variables override matching keys)."
+  type        = string
+  default     = null
+}
+
+variable "schema_url" {
+  description = "Schema location written to config.json $schema. Override for isolated deployments that mirror the Bifrost schema internally. Accepts an HTTP(S) URL, file:// URL, or filesystem path. When null, an existing $schema in config_json/config_json_file is preserved, otherwise the public Bifrost schema URL is injected."
+  type        = string
+  default     = null
+}
+
+# --- Config: individual sections (each mirrors a top-level property from config.schema.json) ---
+variable "encryption_key" {
+  description = "Encryption key for sensitive data. Accepts any string; a secure 32-byte AES-256 key will be derived using Argon2id KDF."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "auth_config" {
+  description = "Authentication configuration (admin_username, admin_password, is_enabled, disable_auth_on_inference)."
+  type        = any
+  default     = null
+  sensitive   = true
+}
+
+variable "client" {
+  description = "Client configuration (initial_pool_size, allowed_origins, enable_logging, max_request_body_size_mb, etc.)."
+  type        = any
+  default     = null
+}
+
+variable "framework" {
+  description = "Framework configuration (pricing)."
+  type        = any
+  default     = null
+}
+
+variable "providers_config" {
+  description = "LLM provider configurations (openai, anthropic, bedrock, azure, vertex, mistral, ollama, groq, gemini, openrouter, sgl, parasail, perplexity, elevenlabs, cerebras, huggingface)."
+  type        = any
+  default     = null
+  sensitive   = true
+}
+
+variable "governance" {
+  description = "Governance configuration (budgets, rate_limits, customers, teams, virtual_keys). Model routers are the top-level model_routers section: pass them through config_json or config_json_file."
+  type        = any
+  default     = null
+}
+
+variable "mcp" {
+  description = "MCP configuration (client_configs, tool_manager_config)."
+  type        = any
+  default     = null
+}
+
+variable "vector_store" {
+  description = "Vector store configuration (enabled, type: weaviate/redis/qdrant/pinecone/chromem/pgvector, config)."
+  type        = any
+  default     = null
+}
+
+variable "config_store" {
+  description = "Config store configuration (enabled, type: sqlite/postgres, config)."
+  type        = any
+  default     = null
+}
+
+variable "logs_store" {
+  description = "Logs store configuration (enabled, type: sqlite/postgres, config)."
+  type        = any
+  default     = null
+}
+
+variable "cluster_config" {
+  description = "Cluster mode configuration (enabled, peers, gossip, discovery)."
+  type        = any
+  default     = null
+}
+
+variable "scim_config" {
+  description = "SCIM/SSO configuration (enabled, provider: okta/entra, config)."
+  type        = any
+  default     = null
+  sensitive   = true
+}
+
+variable "load_balancer_config" {
+  description = "Intelligent load balancer configuration (enabled, tracker_config, bootstrap)."
+  type        = any
+  default     = null
+}
+
+variable "guardrails_config" {
+  description = "Guardrails configuration (guardrail_rules, guardrail_providers)."
+  type        = any
+  default     = null
+}
+
+variable "plugins" {
+  description = "Plugins configuration. Array of plugin objects (telemetry, logging, governance, maxim, semantic_cache, otel, datadog)."
+  type        = any
+  default     = null
+}
+
+variable "audit_logs" {
+  description = "Audit logs configuration (disabled, hmac_key)."
+  type        = any
+  default     = null
+}
+
+variable "websocket" {
+  description = "WebSocket gateway configuration (max_connections_per_user, transcript_buffer_size, pool)."
+  type        = any
+  default     = null
+}
+
+variable "server" {
+  description = "HTTP server configuration (read_buffer_size, base_path, body_buffer_pool_limit_bytes, ...). Set base_path (e.g. \"/bifrost\") together with ingress_path to serve Bifrost under a URL prefix."
+  type        = any
+  default     = null
+}
+
+variable "ingress_path" {
+  description = "Path prefix the Kubernetes ingress routes to Bifrost (EKS, GKE, AKS, generic Kubernetes). Keep \"/\" to own the whole host; set it to the same value as server.base_path (e.g. \"/bifrost\") to serve under a prefix. Bifrost accepts requests with or without the prefix, so probes stay on /health."
+  type        = string
+  default     = "/"
+}
+
+# --- Image ---
+variable "image_tag" {
+  description = "Bifrost Docker image tag."
+  type        = string
+  default     = "latest"
+}
+
+variable "image_repository" {
+  description = "Bifrost Docker image repository."
+  type        = string
+  default     = "maximhq/bifrost"
+}
+
+# --- Infrastructure ---
+variable "region" {
+  description = "Cloud provider region (e.g. us-east-1, us-central1, eastus)."
+  type        = string
+}
+
+variable "name_prefix" {
+  description = "Prefix for all resource names."
+  type        = string
+  default     = "bifrost"
+}
+
+variable "tags" {
+  description = "Tags to apply to all resources."
+  type        = map(string)
+  default     = {}
+}
+
+# --- Compute ---
+
+# -----------------------------------------------------------------------------------------
+# NOTE: If you are using OSS version - running multiple nodes has an effect on functionality
+# of the system. Please read https://docs.getbifrost.ai/deployment-guides/how-to/multinode
+#-----------------------------------------------------------------------------------------
+
+variable "desired_count" {
+  description = "Number of replicas (ECS tasks / K8s pods). Capped at 1 for SQLite storage on K8s services."
+  type        = number
+  default     = 1
+}
+
+variable "cpu" {
+  description = "CPU allocation. ECS: CPU units (256-4096). K8s: millicores (e.g. 500)."
+  type        = number
+  default     = 512
+}
+
+variable "memory" {
+  description = "Memory allocation in MB."
+  type        = number
+  default     = 1024
+}
+
+# --- Networking (optional — creates new if not provided) ---
+variable "existing_vpc_id" {
+  description = "Existing VPC/VNet/Network ID. If not provided, a new one will be created."
+  type        = string
+  default     = null
+}
+
+variable "existing_subnet_ids" {
+  description = "Existing subnet IDs. If not provided, new subnets will be created."
+  type        = list(string)
+  default     = null
+}
+
+variable "allowed_cidr" {
+  description = "CIDR block allowed for ingress traffic. Set to a specific range for production (e.g. your VPN or office IP)."
+  type        = string
+  default     = "0.0.0.0/0"
+}
+
+variable "existing_security_group_ids" {
+  description = "Existing security group IDs. If not provided, a new one will be created."
+  type        = list(string)
+  default     = null
+}
+
+# --- Optional features ---
+variable "create_load_balancer" {
+  description = "Create a load balancer. ECS: creates an ALB. EKS: creates a Kubernetes Ingress with ALB annotations (requires AWS Load Balancer Controller). GKE: creates a GCE Ingress. AKS: creates a Kubernetes Ingress."
+  type        = bool
+  default     = false
+}
+
+variable "assign_public_ip" {
+  description = "Assign a public IP to the container (ECS Fargate). Set to false for private subnet deployments."
+  type        = bool
+  default     = true
+}
+
+variable "enable_autoscaling" {
+  description = "Enable autoscaling. Disabled automatically for SQLite storage on K8s services."
+  type        = bool
+  default     = false
+}
+
+variable "min_capacity" {
+  description = "Minimum number of replicas when autoscaling is enabled."
+  type        = number
+  default     = 1
+}
+
+variable "max_capacity" {
+  description = "Maximum number of replicas when autoscaling is enabled."
+  type        = number
+  default     = 10
+}
+
+variable "autoscaling_cpu_threshold" {
+  description = "Target CPU utilization percentage for autoscaling."
+  type        = number
+  default     = 80
+}
+
+variable "autoscaling_memory_threshold" {
+  description = "Target memory utilization percentage for autoscaling."
+  type        = number
+  default     = 80
+}
+
+variable "domain_name" {
+  description = "Custom domain name for the service (optional)."
+  type        = string
+  default     = null
+}
+
+variable "certificate_arn" {
+  description = "ACM/SSL certificate ARN for HTTPS. Used by EKS (ALB Ingress), and by ECS for the ALB's HTTPS listener when ecs_enable_https is true."
+  type        = string
+  default     = null
+}
+
+# --- K8s-specific (EKS, GKE, AKS) ---
+variable "create_cluster" {
+  description = "Create a new K8s cluster. Set to false to use an existing cluster."
+  type        = bool
+  default     = true
+}
+
+variable "kubernetes_namespace" {
+  description = "Kubernetes namespace to deploy into."
+  type        = string
+  default     = "bifrost"
+}
+
+variable "node_count" {
+  description = "Number of nodes in the K8s node pool (when creating a new cluster)."
+  type        = number
+  default     = 3
+}
+
+variable "node_machine_type" {
+  description = "Machine type for K8s nodes (e.g. t3.medium, e2-standard-4, Standard_D2s_v3)."
+  type        = string
+  default     = null
+}
+
+variable "volume_size_gb" {
+  description = "Persistent volume size in GB for SQLite storage."
+  type        = number
+  default     = 10
+}
+
+# --- GCP-specific ---
+variable "gcp_project_id" {
+  description = "GCP project ID (required when cloud_provider = gcp)."
+  type        = string
+  default     = null
+}
+
+# --- Azure-specific ---
+variable "azure_resource_group_name" {
+  description = "Azure resource group name. If not provided, a new one will be created."
+  type        = string
+  default     = null
+}
+
+# --- Generic Kubernetes ---
+variable "storage_class_name" {
+  description = "Kubernetes StorageClass name for dynamic PVC provisioning (e.g. standard, gp2, premium-rwo). Used when cloud_provider = kubernetes."
+  type        = string
+  default     = "standard"
+}
+
+variable "ingress_class_name" {
+  description = "Ingress class name (e.g. nginx, traefik, haproxy). Used when cloud_provider = kubernetes."
+  type        = string
+  default     = "nginx"
+}
+
+variable "ingress_annotations" {
+  description = "Annotations to add to the Kubernetes Ingress resource. Used when cloud_provider = kubernetes."
+  type        = map(string)
+  default     = {}
+}
+
+# --- Managed database and generated secrets (AWS ECS and GCP Cloud Run) ---
+variable "create_database" {
+  description = "Provision a managed PostgreSQL 16 database (RDS on AWS, Cloud SQL on GCP, Flexible Server on Azure) and point both Bifrost stores at it through PG_* environment variables. Supported on every aws, gcp and azure target; the generic kubernetes target cannot provision one. Explicit config_store or logs_store values, and stores already present in config_json or config_json_file, still win."
+  type        = bool
+  default     = false
+}
+
+variable "database_name" {
+  description = "Database name created on the managed PostgreSQL instance."
+  type        = string
+  default     = "bifrost"
+}
+
+variable "database_user" {
+  description = "Application user created on the managed PostgreSQL instance. Its password is generated and stored in the cloud secret manager."
+  type        = string
+  default     = "bifrost"
+}
+
+variable "database_instance_class" {
+  description = "Managed database size. AWS: an RDS instance class (default db.t4g.small). GCP: a Cloud SQL tier (default db-custom-1-3840). Azure: a Flexible Server SKU (default B_Standard_B1ms)."
+  type        = string
+  default     = null
+}
+
+variable "database_storage_gb" {
+  description = "Managed database disk size in GB. Azure raises values below its 32 GB minimum."
+  type        = number
+  default     = 20
+}
+
+variable "database_deletion_protection" {
+  description = "Protect the managed database from terraform destroy. Leave false for evaluation stacks so cleanup works; set true for production."
+  type        = bool
+  default     = false
+}
+
+variable "database_skip_final_snapshot" {
+  description = "AWS only. Skip the final RDS snapshot on destroy. Set false to keep one named <name_prefix>-db-final; independent of database_deletion_protection, which has to be switched off before a destroy can run at all."
+  type        = bool
+  default     = true
+}
+
+variable "generate_secrets" {
+  description = "Generate BIFROST_ENCRYPTION_KEY and BIFROST_SETUP_TOKEN, store them in the cloud secret manager (secure environment variables on ACI, a Kubernetes Secret on EKS, GKE and AKS), inject them into the container, and reference them from config.json. Explicit encryption_key or setup_token values, and values already present in config_json or config_json_file, still win. Supported on every aws, gcp and azure target."
+  type        = bool
+  default     = false
+}
+
+variable "setup_token" {
+  description = "Bootstrap token used once to create the first admin account. Written to config.json as setup_token; accepts a literal or an env.VARIABLE reference."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "key_vault_network_default_action" {
+  description = "Azure only. Key Vault network ACL default: Deny limits data-plane access to the service subnet and trusted Azure services; Allow lets the Terraform runner (for example Azure Cloud Shell) write the config secret from any network."
+  type        = string
+  default     = "Deny"
+  validation {
+    condition     = contains(["Allow", "Deny"], var.key_vault_network_default_action)
+    error_message = "key_vault_network_default_action must be Allow or Deny"
+  }
+}
+
+variable "image_registry_credentials" {
+  description = "Azure Container Instances only. Registry credentials for a private image (Bifrost Enterprise); each entry becomes an image_registry_credential block on the container group."
+  type = list(object({
+    server   = string
+    username = string
+    password = string
+  }))
+  default   = []
+  sensitive = true
+
+  validation {
+    condition     = alltrue([for c in var.image_registry_credentials : c.server != null && c.server != "" && c.username != null && c.username != "" && c.password != null && c.password != ""])
+    error_message = "Each image_registry_credentials entry needs a non-empty server, username and password; a partial credential would only fail when the container group pulls the image."
+  }
+}
+
+variable "service_type" {
+  description = "Kubernetes Service type for EKS, GKE and AKS: ClusterIP (default), LoadBalancer (public cloud load balancer, URL in the external_url output) or NodePort."
+  type        = string
+  default     = "ClusterIP"
+  validation {
+    condition     = contains(["ClusterIP", "LoadBalancer", "NodePort"], var.service_type)
+    error_message = "service_type must be ClusterIP, LoadBalancer or NodePort"
+  }
+}
+
+variable "create_private_services_connection" {
+  description = "GKE + managed database only. Create the private services connection (VPC peering range + servicenetworking connection) required for Cloud SQL. Set to false when the VPC already has a peering to servicenetworking.googleapis.com; GCP allows only one per VPC and returns an error if a second is created."
+  type        = bool
+  default     = true
+}
+
+variable "endpoint_public_access" {
+  description = "Whether the managed EKS cluster's (AWS EKS only) API endpoint is reachable from the internet. Private endpoint access stays on either way; with false, Terraform and kubectl must run from inside the VPC (or a network peered or connected to it). Ignored when create_cluster is false."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
+variable "public_access_cidrs" {
+  description = "IPv4 CIDR blocks allowed to reach the managed EKS cluster's public API endpoint. null keeps the EKS default (0.0.0.0/0). Used only when endpoint_public_access is true and create_cluster is true."
+  type        = list(string)
+  default     = null
+  validation {
+    condition = var.public_access_cidrs == null ? true : (
+      length(var.public_access_cidrs) > 0 && alltrue([
+        for c in var.public_access_cidrs :
+        can(regex("^[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}$", c)) && try(cidrhost(c, 0) == split("/", c)[0], false)
+      ])
+    )
+    error_message = "public_access_cidrs must be null or a non-empty list of IPv4 network CIDR blocks with a prefix length and no host bits set, such as 203.0.113.0/24 or 198.51.100.7/32."
+  }
+}
+
+variable "ecs_enable_https" {
+  description = "ECS only. Add an HTTPS listener on port 443 to the ALB with certificate_arn, add a rule that redirects every request on port 80 to it, admit allowed_cidr on 443, and build service_url and health_check_url from ecs_https_hostname. Requires a non-blank certificate_arn (it may be created in the same apply), ecs_https_hostname and create_load_balancer. Caller-supplied security groups are not changed and must admit 443 themselves."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "ecs_https_hostname" {
+  description = "ECS only. Bare DNS name covered by certificate_arn that points at the ALB (a CNAME or alias record you manage to the alb_dns_name output); the port 80 redirect and the HTTPS service URLs use it when ecs_enable_https is true."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.ecs_https_hostname == null ? true : can(regex("^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$", var.ecs_https_hostname))
+    error_message = "ecs_https_hostname must be null or a bare DNS name such as bifrost.example.com: no scheme, port, path, wildcard or whitespace."
+  }
+}
+
+variable "restrict_load_balancer_egress" {
+  description = "ECS only. Scope the egress of the ALB security group the module creates to the task security group on container_port (requests and target health checks) instead of all traffic to anywhere. Has no effect on caller-supplied security groups."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "network_policy" {
+  description = "AKS only. Kubernetes network policy engine for a cluster the module creates: azure or calico. null (the default) sends none. Turning it on for a cluster that has none updates the cluster in place; changing or removing a policy the cluster already has replaces the cluster, with its nodes and workloads, so check the plan before applying."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.network_policy == null ? true : contains(["azure", "calico"], var.network_policy)
+    error_message = "network_policy must be null, \"azure\" or \"calico\"."
+  }
+}

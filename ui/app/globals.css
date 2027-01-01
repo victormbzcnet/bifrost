@@ -1,0 +1,747 @@
+/* markdown.css loads later, with the Markdown renderer. Its utilities sit in their own layer below
+   `utilities`, so one it repeats (such as .hidden) never overrides a responsive variant here. */
+@layer theme, base, components, markdown-utilities, utilities;
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@import "./theme.css";
+
+@source "../app";
+@source "../components";
+@source "../lib";
+@source "../hooks";
+@source "../index.html";
+@source "../../../bifrost-enterprise/ui/**/*.tsx";
+/* app/enterprise is a symlink the scanner won't follow while walking ../app, so name it as its own
+   source: rooted at the link, it resolves to whichever checkout (or worktree) the link points at.
+   The fixed path covers setups without the link. */
+@source "./enterprise/**/*.tsx";
+@source "../../../bifrost-enterprise/enterprise-ui/**/*.tsx";
+
+/* ─── Local Geist fonts ───────────────────────────────────────────────────
+ * Variable woff2 files self-hosted from public/static/fonts/.
+ * Self-hosted variable woff2 files, replaces @fontsource-variable/geist.
+ */
+@font-face {
+	font-family: Geist;
+	src:
+		url("/static/fonts/Geist-Variable.woff2") format("woff2-variations"),
+		url("/static/fonts/Geist-Variable.woff2") format("woff2");
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: Geist;
+	src:
+		url("/static/fonts/Geist-Italic-Variable.woff2") format("woff2-variations"),
+		url("/static/fonts/Geist-Italic-Variable.woff2") format("woff2");
+	font-weight: 100 900;
+	font-style: italic;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "Geist Mono";
+	src:
+		url("/static/fonts/GeistMono-Variable.woff2") format("woff2-variations"),
+		url("/static/fonts/GeistMono-Variable.woff2") format("woff2");
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "Geist Mono";
+	src:
+		url("/static/fonts/GeistMono-Italic-Variable.woff2") format("woff2-variations"),
+		url("/static/fonts/GeistMono-Italic-Variable.woff2") format("woff2");
+	font-weight: 100 900;
+	font-style: italic;
+	font-display: swap;
+}
+
+:root {
+	--font-geist-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Roboto", sans-serif;
+	--font-geist-mono: "Geist Mono", ui-monospace, "SFMono-Regular", "Menlo", "Monaco", "Liberation Mono", monospace;
+}
+
+:root {
+	color-scheme: light;
+	--radius: 0.5rem;
+	--color-cream-100: oklch(0.98 0 0);
+	--background: #f4f4f5;
+	--foreground: oklch(0.141 0.005 285.823);
+	--card: oklch(1 0 0);
+	--card-foreground: oklch(0.141 0.005 285.823);
+	--popover: oklch(1 0 0);
+	--popover-foreground: oklch(0.141 0.005 285.823);
+	--primary: oklch(0.5081 0.1049 165.61);
+	--primary-foreground: oklch(0.985 0 0);
+	--secondary: oklch(0.967 0.001 286.375);
+	--secondary-foreground: oklch(0.21 0.006 285.885);
+	--muted: oklch(0.967 0.001 286.375);
+	--muted-foreground: oklch(0.52 0.016 285.938);
+	--accent: oklch(0.967 0.001 286.375);
+	--accent-foreground: oklch(0.21 0.006 285.885);
+	--destructive: oklch(0.577 0.245 27.325);
+	--border: oklch(0.92 0.004 286.32);
+	--input: oklch(0.92 0.004 286.32);
+	--ring: oklch(0.705 0.015 286.067);
+	/* Chart color system. Semantic: status only. Sequential: one hue, stepped
+	   lightness, for ordered series (seq = teal, ord = indigo percentiles).
+	   Categorical: six hues assigned by rank, then grey for "Other". Hues 0-70
+	   are reserved for status, so no category can look like an error. Info is
+	   the in-progress status (a check or a recovery under way); it shares the
+	   blue family with cat-1 and cat-5, so keep it to badges and state marks,
+	   not series that sit beside categorical ones. */
+	--chart-success: oklch(0.63 0.11 182);
+	--chart-error: oklch(0.6 0.16 27);
+	--chart-warning: oklch(0.74 0.13 62);
+	--chart-info: oklch(0.64 0.1 240);
+	--chart-neutral: oklch(0.8 0.012 200);
+	/* Text-safe versions of the status hues: same hue, lightness set so 12px
+	   text clears WCAG 4.5:1 on the card and on a 10% tint of itself. Fills,
+	   swatches and bars keep the base tokens. */
+	--chart-success-ink: oklch(0.45 0.1 182);
+	--chart-error-ink: oklch(0.48 0.16 27);
+	--chart-warning-ink: oklch(0.5 0.12 62);
+	--chart-info-ink: oklch(0.47 0.11 245);
+	--chart-seq-1: oklch(0.38 0.085 205);
+	--chart-seq-2: oklch(0.48 0.115 200);
+	--chart-seq-3: oklch(0.6 0.115 190);
+	--chart-seq-4: oklch(0.72 0.095 186);
+	--chart-seq-5: oklch(0.86 0.055 184);
+	--chart-token-input: oklch(0.48 0.115 200);
+	--chart-token-output: oklch(0.68 0.1 188);
+	--chart-token-cached: oklch(0.86 0.055 184);
+	--chart-ord-1: oklch(0.82 0.055 265);
+	--chart-ord-2: oklch(0.7 0.095 265);
+	--chart-ord-3: oklch(0.57 0.125 267);
+	--chart-ord-4: oklch(0.44 0.135 270);
+	--chart-cat-1: oklch(0.55 0.13 255);
+	--chart-cat-2: oklch(0.63 0.13 300);
+	--chart-cat-3: oklch(0.67 0.13 340);
+	--chart-cat-4: oklch(0.66 0.12 135);
+	--chart-cat-5: oklch(0.42 0.1 225);
+	--chart-cat-6: oklch(0.45 0.09 155);
+	--chart-cat-other: oklch(0.78 0.012 200);
+	--chart-track: oklch(0.965 0.004 195);
+	--sidebar: color-mix(in oklch, var(--color-cream-100) 20%, transparent);
+	--sidebar-foreground: oklch(0.141 0.005 285.823);
+	--sidebar-primary: oklch(0.21 0.006 285.885);
+	--sidebar-primary-foreground: oklch(0.985 0 0);
+	--sidebar-accent: oklch(0.94 0.001 286.375);
+	--sidebar-accent-foreground: oklch(0.21 0.006 285.885);
+	--sidebar-border: oklch(0.92 0.004 286.32);
+	--sidebar-ring: oklch(0.705 0.015 286.067);
+}
+
+.dark {
+	color-scheme: dark;
+	--color-ink-900: oklch(0.141 0.005 285.823);
+	--background: color-mix(in oklch, var(--color-ink-900) 20%, transparent);
+	--foreground: oklch(0.985 0 0);
+	--card: oklch(0.21 0.006 285.885);
+	--card-foreground: oklch(0.985 0 0);
+	--popover: oklch(0.21 0.006 285.885);
+	--popover-foreground: oklch(0.985 0 0);
+	--primary: oklch(0.92 0.004 286.32);
+	--primary-foreground: oklch(0.21 0.006 285.885);
+	--secondary: oklch(0.274 0.006 286.033);
+	--secondary-foreground: oklch(0.985 0 0);
+	--muted: oklch(0.274 0.006 286.033);
+	--muted-foreground: oklch(0.705 0.015 286.067);
+	--accent: oklch(0.274 0.006 286.033);
+	--accent-foreground: oklch(0.985 0 0);
+	--destructive: oklch(0.704 0.191 22.216);
+	--border: oklch(1 0 0 / 10%);
+	--input: oklch(1 0 0 / 15%);
+	--ring: oklch(0.552 0.016 285.938);
+	/* Same hues, lightness re-anchored: the teal ramp inverts so brightest is
+	   largest, and the two darkest categoricals lift. */
+	--chart-success: oklch(0.72 0.115 182);
+	--chart-error: oklch(0.68 0.155 27);
+	--chart-warning: oklch(0.8 0.125 62);
+	--chart-info: oklch(0.72 0.1 240);
+	--chart-neutral: oklch(0.55 0.015 220);
+	--chart-success-ink: oklch(0.84 0.1 182);
+	--chart-error-ink: oklch(0.82 0.12 27);
+	--chart-warning-ink: oklch(0.86 0.11 62);
+	--chart-info-ink: oklch(0.84 0.08 240);
+	--chart-seq-1: oklch(0.9 0.05 184);
+	--chart-seq-2: oklch(0.8 0.085 186);
+	--chart-seq-3: oklch(0.68 0.11 190);
+	--chart-seq-4: oklch(0.56 0.11 198);
+	--chart-seq-5: oklch(0.44 0.09 205);
+	--chart-token-input: oklch(0.8 0.085 186);
+	--chart-token-output: oklch(0.62 0.11 194);
+	--chart-token-cached: oklch(0.44 0.09 205);
+	--chart-ord-1: oklch(0.88 0.05 265);
+	--chart-ord-2: oklch(0.78 0.09 265);
+	--chart-ord-3: oklch(0.68 0.12 267);
+	--chart-ord-4: oklch(0.58 0.13 270);
+	--chart-cat-1: oklch(0.68 0.12 255);
+	--chart-cat-2: oklch(0.72 0.12 300);
+	--chart-cat-3: oklch(0.75 0.12 340);
+	--chart-cat-4: oklch(0.76 0.115 135);
+	--chart-cat-5: oklch(0.62 0.1 225);
+	--chart-cat-6: oklch(0.64 0.09 155);
+	--chart-cat-other: oklch(0.55 0.015 220);
+	--chart-track: oklch(0.29 0.012 220);
+	--sidebar: color-mix(in oklch, var(--color-ink-900) 20%, transparent);
+	--sidebar-foreground: oklch(0.985 0 0);
+	--sidebar-primary: oklch(0.488 0.243 264.376);
+	--sidebar-primary-foreground: oklch(0.985 0 0);
+	--sidebar-accent: oklch(0.274 0.006 286.033);
+	--sidebar-accent-foreground: oklch(0.985 0 0);
+	--sidebar-border: oklch(1 0 0 / 10%);
+	--sidebar-ring: oklch(0.552 0.016 285.938);
+}
+
+@layer base {
+	* {
+		@apply border-border outline-none;
+	}
+	body {
+		@apply bg-background text-foreground;
+	}
+}
+
+@keyframes update-progress {
+	0% {
+		transform: translateX(-110%);
+	}
+	50% {
+		transform: translateX(110%);
+	}
+	100% {
+		transform: translateX(310%);
+	}
+}
+
+/*
+Truncates from the START of a string instead of the end, so the distinctive tail
+of a long identifier survives: `us.anthropic.claude-sonnet-4-5` shows as
+`…claude-sonnet-4-5` rather than `us.anthropic.claud…`. The RTL direction
+moves the ellipsis to the left edge; wrap the text in <bdi> (see
+StartTruncatedLabel) so the characters themselves still read left to right.
+*/
+@utility truncate-start {
+	direction: rtl;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@utility custom-scrollbar {
+	overflow: auto !important;
+	scrollbar-width: thin; /* Firefox */
+	scrollbar-color: rgba(228, 228, 231, 1) transparent; /* Firefox */
+
+	&::-webkit-scrollbar {
+		--custom-scrollbar-width: 8px;
+		--custom-scrollbar-height: 8px;
+		width: var(--custom-scrollbar-width, 8px);
+		height: var(--custom-scrollbar-height, 8px);
+	}
+
+	&::-webkit-scrollbar-track {
+		background-color: transparent;
+	}
+
+	&::-webkit-scrollbar-thumb {
+		--tw-bg-opacity: 1 !important;
+		background-color: rgba(228, 228, 231, var(--tw-bg-opacity)) !important;
+		border-radius: 8px;
+		opacity: 0;
+		visibility: hidden;
+	}
+
+	&:hover::-webkit-scrollbar-thumb {
+		opacity: 1;
+		visibility: visible;
+	}
+
+	&::-webkit-scrollbar-thumb:hover {
+		--tw-bg-opacity: 1 !important;
+		background-color: rgba(82, 82, 91, var(--tw-bg-opacity)) !important;
+	}
+
+	/* For older WebKit browsers */
+	&::-webkit-scrollbar-thumb:horizontal {
+		background-color: rgba(228, 228, 231, var(--tw-bg-opacity)) !important;
+	}
+
+	&::-webkit-scrollbar-thumb:vertical {
+		background-color: rgba(228, 228, 231, var(--tw-bg-opacity)) !important;
+	}
+
+	&:hover::-webkit-scrollbar-thumb:horizontal {
+		background-color: rgba(82, 82, 91, var(--tw-bg-opacity)) !important;
+	}
+
+	&:hover::-webkit-scrollbar-thumb:vertical {
+		background-color: rgba(82, 82, 91, var(--tw-bg-opacity)) !important;
+	}
+
+	/* zinc-700 thumb, zinc-500 on hover: the light-mode zinc-200 thumb glares on dark surfaces */
+	.dark & {
+		scrollbar-color: rgba(63, 63, 70, 1) transparent;
+	}
+
+	.dark &::-webkit-scrollbar-thumb,
+	.dark &::-webkit-scrollbar-thumb:horizontal,
+	.dark &::-webkit-scrollbar-thumb:vertical {
+		background-color: rgba(63, 63, 70, var(--tw-bg-opacity)) !important;
+	}
+
+	.dark &::-webkit-scrollbar-thumb:hover,
+	.dark &:hover::-webkit-scrollbar-thumb:horizontal,
+	.dark &:hover::-webkit-scrollbar-thumb:vertical {
+		background-color: rgba(113, 113, 122, var(--tw-bg-opacity)) !important;
+	}
+}
+
+.no-scrollbar {
+	-ms-overflow-style: none; /* IE and Edge */
+	scrollbar-width: none; /* Firefox */
+}
+
+.no-scrollbar::-webkit-scrollbar {
+	display: none; /* Chrome, Safari */
+}
+
+body {
+	overscroll-behavior: none;
+}
+
+.query-builder-wrapper {
+	padding: 1rem;
+	padding-inline: 0.5rem;
+}
+
+/* Shimmer for in-flight work. A sweeping highlight over the label reads as
+   "this is happening" without a spinner competing with the text beside it, and
+   it says what is happening rather than only that something is. */
+@keyframes warp-shimmer {
+	0% {
+		background-position: 150% 0;
+	}
+	100% {
+		background-position: -50% 0;
+	}
+}
+
+.warp-shimmer {
+	background: linear-gradient(
+		90deg,
+		var(--color-muted-foreground) 0%,
+		var(--color-muted-foreground) 35%,
+		var(--color-foreground) 50%,
+		var(--color-muted-foreground) 65%,
+		var(--color-muted-foreground) 100%
+	);
+	background-size: 200% 100%;
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	animation: warp-shimmer 1.6s linear infinite;
+}
+
+/* Respect a reduced-motion preference: the label still reads, it just stops
+   moving. */
+@media (prefers-reduced-motion: reduce) {
+	.warp-shimmer {
+		animation: none;
+		color: var(--color-muted-foreground);
+	}
+}
+
+[data-radix-scroll-area-viewport].no-table > div {
+	display: block !important;
+}
+
+[data-radix-scroll-area-viewport].viewport-table-height-full > div {
+	height: 100% !important;
+}
+
+div.content-container:has(.no-padding-parent) {
+	@apply p-0!;
+}
+
+div.content-container main.content-container-inner:has(.no-padding-parent) {
+	@apply p-0!;
+}
+
+div.content-container:has(.no-border-parent) {
+	@apply border-0!;
+}
+
+/* The shell's .custom-scrollbar utility sets `overflow: auto !important`, which
+   defeats the `overflow-y-hidden` on main.content-container-inner and turns both
+   shell wrappers into scroll containers. A page that owns its own scrolling then
+   gets a second, outer scrollbar - drawn with the utility's near-white thumb, so
+   it does not even match the app's own. Opt out with .own-scroll-parent.
+
+   This has to sit inside @layer utilities to win. For `!important` declarations
+   the cascade-layer order is reversed, so a layered `!important` beats an
+   unlayered one no matter how specific the unlayered selector is - and @utility
+   compiles into the utilities layer. Same layer, so specificity decides. */
+@layer utilities {
+	div.content-container:has(.own-scroll-parent),
+	div.content-container main.content-container-inner:has(.own-scroll-parent) {
+		overflow: hidden !important;
+	}
+}
+
+/* // trial-notification-banner style*/
+
+#trial-notification-banner {
+	width: calc(100% + 32px);
+	margin-left: -16px;
+}
+
+@media (min-width: 768px) {
+	#trial-notification-banner {
+		width: 100%;
+		margin-left: 0;
+	}
+
+	/* The card has no side padding (it lives on main), so the banner already spans it. */
+	@media (min-width: 48rem) {
+		#trial-notification-banner {
+			width: 100%;
+			margin-left: 0;
+		}
+	}
+}
+
+div.content-container:has(.no-padding-parent) #trial-notification-banner {
+	width: 100%;
+	margin-left: 0;
+}
+
+div.content-container:has(.no-border-parent) #trial-notification-banner {
+	border: 1px solid transparent;
+}
+
+/* ReactFlow Controls — follow Bifrost colour schema */
+
+.react-flow__controls {
+	background-color: var(--card);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1);
+}
+
+.react-flow__controls-button {
+	background-color: var(--card);
+	border-bottom: 1px solid var(--border);
+	fill: var(--foreground);
+}
+
+.react-flow__controls-button:hover {
+	background-color: var(--muted);
+}
+
+.react-flow__controls-button svg {
+	fill: var(--foreground);
+}
+
+/* Dark mode — needs !important to beat ReactFlow's bundled specificity */
+.dark .react-flow__controls {
+	background-color: var(--card) !important;
+	border-color: var(--border) !important;
+}
+
+.dark .react-flow__controls-button {
+	background-color: var(--card) !important;
+	border-bottom-color: var(--border) !important;
+	fill: var(--foreground) !important;
+}
+
+.dark .react-flow__controls-button:hover {
+	background-color: var(--muted) !important;
+}
+
+.dark .react-flow__controls-button svg {
+	fill: var(--foreground) !important;
+}
+
+@keyframes sidebar-new-badge-shine {
+	0% {
+		opacity: 0;
+		transform: translateX(-60%);
+	}
+	22% {
+		opacity: 0.75;
+	}
+	100% {
+		opacity: 0;
+		transform: translateX(200%);
+	}
+}
+
+/* Dynamic chain: dash period 3+5 = 8 — offset must move exactly one period per loop */
+@keyframes rf-routing-tree-dynamic-chain-dash {
+	from {
+		stroke-dashoffset: 0;
+	}
+	to {
+		stroke-dashoffset: -8;
+	}
+}
+
+.rf-chain-legend-dynamic-dash {
+	animation: rf-routing-tree-dynamic-chain-dash 0.5s linear infinite;
+}
+
+.react-flow__edge.rf-chain-edge-dynamic .react-flow__edge-path {
+	stroke-dasharray: 3 5;
+	animation: rf-routing-tree-dynamic-chain-dash 0.5s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.rf-chain-legend-dynamic-dash,
+	[data-new-badge="true"] {
+		animation: none;
+	}
+
+	.react-flow__edge.rf-chain-edge-dynamic .react-flow__edge-path {
+		animation: none;
+	}
+}
+
+/* // Custom styling for streamdown */
+
+[data-streamdown="code-block"],
+[data-streamdown="code-block-body"] {
+	@apply rounded-sm!;
+}
+
+/* Streamdown's table and code controls ship without a pointer cursor */
+[data-streamdown="table-wrapper"] button:not(:disabled),
+[data-streamdown="code-block-actions"] button:not(:disabled) {
+	@apply cursor-pointer;
+}
+
+/* Copy/download dropdown: streamdown paints it bg-background, which is translucent in dark
+   mode and the same shade as bg-accent in light mode, so use the popover surface instead */
+[data-streamdown="table-wrapper"] div.absolute.top-full {
+	@apply bg-popover text-popover-foreground;
+}
+
+[data-streamdown="table-wrapper"] div.absolute.top-full > button:hover {
+	@apply bg-accent text-accent-foreground;
+}
+
+/* Ensure toasts remain clickable above modal overlays (radix react-remove-scroll) */
+[data-sonner-toaster] {
+	pointer-events: auto !important;
+}
+
+/* Move Sonner toast close button to top-right */
+[data-sonner-toaster][dir="ltr"],
+[data-sonner-toaster] {
+	--toast-close-button-start: unset !important;
+	--toast-close-button-end: 0 !important;
+	--toast-close-button-transform: translate(35%, -35%) !important;
+}
+
+[data-sonner-toast][data-styled="true"] [data-close-button] {
+	left: auto !important;
+	right: 0 !important;
+	transform: translate(35%, -35%) !important;
+}
+/* Warp motion.
+
+   An underdamped spring (bounce 0.22) sampled into linear(). It overshoots by 2%
+   and settles visually around 250ms; the 500ms durations below cover its tail.
+   Browsers without linear() leave the property unset and each rule falls back
+   to ease-out-quart. */
+@supports (animation-timing-function: linear(0, 1)) {
+	:root {
+		--warp-spring: linear(
+			0,
+			0.046,
+			0.154,
+			0.289,
+			0.43,
+			0.563,
+			0.679,
+			0.775,
+			0.852,
+			0.91,
+			0.952,
+			0.982,
+			1.001,
+			1.012,
+			1.018,
+			1.02,
+			1.019,
+			1.017,
+			1.015,
+			1.012,
+			1.009,
+			1.007,
+			1.005,
+			1.003,
+			1
+		);
+	}
+}
+
+/* A turn arriving in the Warp transcript.
+
+   It rises rather than fades alone: the transcript grows downward, so a message
+   that enters travelling the same way reads as having been added to a list,
+   where a pure fade reads as something that was always there and is only now
+   being revealed. The distance is deliberately small - 6px is enough to register
+   as motion without turning every message into an event. */
+@keyframes warp-message-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+/* The reply waits a beat after the sent message, the way a typing indicator
+   follows a send, so the two do not land as one block. */
+.warp-message-in {
+	animation: warp-message-in 200ms ease-out 120ms both;
+}
+
+/* A message the user just sent. It springs up out of the composer with a small
+   overshoot, growing from the bottom right where the send button sits. */
+@keyframes warp-message-send {
+	from {
+		opacity: 0;
+		transform: translateY(20px) scale(0.94);
+	}
+	40% {
+		opacity: 1;
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.warp-message-send {
+	transform-origin: bottom right;
+	animation: warp-message-send 500ms var(--warp-spring, cubic-bezier(0.165, 0.84, 0.44, 1));
+}
+
+/* A piece of a live answer: a tool row, a chart. Shorter travel than a message,
+   since it lands inside one that is already on screen. */
+@keyframes warp-reveal {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.warp-reveal {
+	animation: warp-reveal 220ms cubic-bezier(0.165, 0.84, 0.44, 1) both;
+}
+
+/* A tool call's spinner resolving into a check or a warning. */
+@keyframes warp-pop {
+	from {
+		opacity: 0;
+		transform: scale(0.4);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.warp-pop {
+	animation: warp-pop 500ms var(--warp-spring, cubic-bezier(0.165, 0.84, 0.44, 1)) both;
+}
+
+/* A finished lookup's check drawing itself in, the way a pen stroke lands:
+   fast at the start, easing into the end of the tick. */
+@keyframes warp-check-draw {
+	from {
+		stroke-dashoffset: 1;
+	}
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
+.warp-check-draw {
+	stroke-dasharray: 1;
+	animation: warp-check-draw 320ms cubic-bezier(0.165, 0.84, 0.44, 1) both;
+}
+
+@keyframes warp-fade-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+.warp-fade-in {
+	animation: warp-fade-in 200ms ease-out both;
+}
+
+/* Each argument resolves the way a streamed word does: a light blur clearing as
+   it lands, staggered by --warp-row so the call reads top to bottom. */
+@keyframes warp-row-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+		filter: blur(3px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+		filter: none;
+	}
+}
+
+.warp-row-in {
+	animation: warp-row-in 240ms cubic-bezier(0.165, 0.84, 0.44, 1) both;
+	animation-delay: calc(80ms + var(--warp-row, 0) * 30ms);
+}
+
+/* Thinking shows in the gaps between lookups. The delay keeps a gap shorter than
+   it from flashing the row in and straight back out. */
+.warp-thinking-in {
+	animation: warp-fade-in 200ms ease-out 200ms both;
+}
+
+/* [data-sd-animate] is the span streamdown wraps around each streamed word. */
+@media (prefers-reduced-motion: reduce) {
+	.warp-message-in,
+	.warp-message-send,
+	.warp-reveal,
+	.warp-pop,
+	.warp-check-draw,
+	.warp-fade-in,
+	.warp-thinking-in,
+	.warp-row-in,
+	[data-sd-animate] {
+		animation: none;
+	}
+}
+/* A tooltip marked pointer-events-none lets clicks through to what it covers. Radix positions it in
+   a wrapper of its own, which takes clicks (and hands them to the trigger's row through the portal)
+   unless it lets them through too. */
+[data-radix-popper-content-wrapper]:has(> [data-slot="tooltip-content"].pointer-events-none) {
+	pointer-events: none;
+}

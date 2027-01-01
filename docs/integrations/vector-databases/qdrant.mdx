@@ -1,0 +1,155 @@
+---
+title: "Qdrant"
+description: "Qdrant vector database integration for semantic caching in Bifrost."
+icon: "database"
+---
+
+## Qdrant
+
+[Qdrant](https://qdrant.tech/) is a high-performance vector search engine built in Rust.
+
+### Setup & Installation
+
+**Local Qdrant:**
+```bash
+# Using Docker
+docker run -d \
+  --name qdrant \
+  -p 6333:6333 \
+  -p 6334:6334 \
+  -v $(pwd)/qdrant_storage:/qdrant/storage \
+  qdrant/qdrant:latest
+```
+
+**Qdrant Cloud:**
+Sign up at [cloud.qdrant.io](https://cloud.qdrant.io)
+
+### Configuration Options
+
+<Tabs group="qdrant-config">
+
+<Tab title="Go SDK">
+
+```go
+vectorConfig := &vectorstore.Config{
+    Enabled: true,
+    Type:    vectorstore.VectorStoreTypeQdrant,
+    Config: vectorstore.QdrantConfig{
+        Host:   "localhost",
+        Port:   6334,
+        APIKey: "",
+        UseTLS: false,
+    },
+}
+
+store, err := vectorstore.NewVectorStore(context.Background(), vectorConfig, logger)
+```
+
+</Tab>
+
+<Tab title="config.json">
+
+**Local Setup:**
+```json
+{
+  "vector_store": {
+    "enabled": true,
+    "type": "qdrant",
+    "config": {
+      "host": "localhost",
+      "port": 6334
+    }
+  }
+}
+```
+
+**Cloud Setup:**
+```json
+{
+  "vector_store": {
+    "enabled": true,
+    "type": "qdrant",
+    "config": {
+      "host": "your-qdrant-cluster.cloud.qdrant.io",
+      "port": 6334,
+      "api_key": "your-qdrant-api-key",
+      "use_tls": true
+    }
+  }
+}
+```
+
+</Tab>
+
+</Tabs>
+
+### Configuration Reference
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `host` | string | — | Qdrant server host. Supports `env.VAR_NAME` syntax. **Required.** |
+| `port` | integer | `6334` | gRPC port. Bifrost always uses the gRPC interface. |
+| `api_key` | string | — | API key for Qdrant Cloud authentication. Supports `env.VAR_NAME` syntax. |
+| `use_tls` | boolean | `false` | Enable TLS. Required for Qdrant Cloud. |
+| `max_recv_msg_size_mb` | integer | `64` | gRPC max receive message size in MB. Increase when caching large payloads (e.g. base64-encoded image generation responses exceed the default). |
+
+<Note>
+Qdrant uses port 6334 for gRPC and port 6333 for REST. Bifrost uses the gRPC port.
+</Note>
+
+<Warning>
+Qdrant requires all IDs to be valid UUIDs. Use `uuid.New().String()` to generate IDs.
+</Warning>
+
+### Payload Indexes
+
+When a namespace schema includes any property with `Filterable: true`, Bifrost
+creates payload indexes only for those filterable properties. Schemas without
+any filterable annotations retain index-all behavior for compatibility with
+legacy callers. This policy runs during namespace initialization, not on each
+request, and does not change the stored payload or vector configuration.
+
+The semantic cache marks `cache_key`, `provider`, `model`, `params_hash`, and
+`from_bifrost_semantic_cache_plugin` as filterable. Its `response`, `stream_chunks`,
+and `expires_at` fields remain payload-only. Expiry is checked after retrieval,
+so Bifrost does not need an index on `expires_at`.
+
+Payload-index memory is separate from payload storage. Setting
+`on_disk_payload: true` alone does not move payload indexes to disk; indexing
+full serialized responses can therefore consume substantial RAM unnecessarily.
+
+#### Existing Semantic-Cache Collections
+
+Bifrost does not automatically delete existing indexes, because operators may
+manage them for queries outside Bifrost. Upgrading stops unnecessary index
+creation but does not reclaim indexes that already exist.
+
+**Upgrade every Bifrost replica before removing old indexes.** Older replicas
+can recreate them when initializing the plugin. Then delete the unused response
+and streaming-chunk indexes once, using your Qdrant REST endpoint and configured
+`vector_store_namespace`:
+
+```bash
+QDRANT_URL=http://localhost:6333
+# Set VECTOR_STORE_NAMESPACE to the configured vector_store_namespace value.
+COLLECTION="${VECTOR_STORE_NAMESPACE:-BifrostSemanticCachePlugin}"
+
+curl --fail --silent --show-error --request DELETE \
+  --header "api-key: ${QDRANT_API_KEY:-}" \
+  "$QDRANT_URL/collections/$COLLECTION/index/response?wait=true"
+curl --fail --silent --show-error --request DELETE \
+  --header "api-key: ${QDRANT_API_KEY:-}" \
+  "$QDRANT_URL/collections/$COLLECTION/index/stream_chunks?wait=true"
+```
+
+These operations remove only indexes, not cached points or their payloads. Set
+`QDRANT_API_KEY` for authenticated deployments and use an HTTPS endpoint when
+required. Check the collection's `payload_schema` afterward and after a Bifrost
+restart to verify that the removed indexes stay absent.
+
+An existing integer index on `expires_at` may be retained for external
+range-filtered expiry cleanup. If nothing uses it, it can also be removed with
+the same index-delete endpoint; Bifrost will not recreate it for the semantic
+cache. Do not remove any of the five filterable indexes listed above.
+
+For the VectorStore interface API and usage examples, see [Vector Store Architecture](/architecture/framework/vector-store). For semantic caching setup, see [Semantic Caching](/features/semantic-caching).

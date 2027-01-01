@@ -1,0 +1,151 @@
+---
+title: "Railway"
+description: "Deploy the Bifrost container as a Railway service"
+icon: "/media/railway-icon.svg"
+---
+
+import { RailwayMark } from "/snippets/deploy-marks.jsx";
+
+Railway can run the public Bifrost image as a long-running service. The deployment below uses PostgreSQL so configuration and logs survive service replacement.
+
+<Note>
+**Support level: Preview.** This guide is not continuously exercised against a live Railway project.
+</Note>
+
+## One-click deploy
+
+<a className="deploy-btn" href="https://railway.com/new/template/blue-dark?utm_medium=integration&utm_source=button&utm_campaign=bifrost" target="_blank" rel="noopener noreferrer"><RailwayMark />Deploy on Railway</a>
+
+The template creates two services in a new project:
+
+| Service | What it is |
+|---|---|
+| `Postgres` | Railway PostgreSQL with its default volume; holds the configuration store and the log store |
+| `bifrost` | `maximhq/bifrost:latest`, one replica, health check on `/health`, a public domain |
+
+The `bifrost` service receives `config.json` through `BIFROST_CONFIG_JSON` (every value in it is an `env.` reference), the Postgres connection through Railway reference variables (`${{Postgres.PGHOST}}` and friends), and two generated secrets: `BIFROST_ENCRYPTION_KEY` and `BIFROST_SETUP_TOKEN`. Inference routes require a virtual key.
+
+After the deploy reports healthy:
+
+1. Open the public domain and [create the first admin account](/quickstart/gateway/setting-up-auth) with the value of `BIFROST_SETUP_TOKEN` from the service variables.
+2. Add a provider key and [create a virtual key](/features/governance/virtual-keys).
+3. Pin the image to a released tag in the service settings; the template tracks `latest` so a fresh deploy always gets the current release.
+
+**Enterprise:** deploy the same template, then change the `bifrost` service image to the registry path issued for your organization and add the registry credentials in the service settings. Variables and the Postgres service stay unchanged.
+
+The manual steps below produce the same deployment from the CLI.
+
+## Compatibility summary
+
+| Model | Compatibility | Constraint |
+|---|---|---|
+| Disposable one-replica evaluation | **Compatible** | Local data is not durable. |
+| One OSS replica with Railway volume and SQLite | **Preview with permission check** | SQLite is OSS-only. Railway mounts volumes as root; verify write access for container UID `1000`. |
+| One replica with external PostgreSQL 16+ | **Preview** | Fits ephemeral replacement when configuration is supplied at startup. |
+| Multiple OSS DB-managed replicas | **Not supported** | OSS live configuration does not synchronize. |
+| Enterprise mesh | **Unqualified** | The guide does not verify required peer TCP+UDP addressing; use no compatibility claim. |
+
+Bifrost Enterprise requires PostgreSQL 16 or later for both stores and does not support the SQLite alternative on this page.
+
+## Deploy Bifrost
+
+### Step 1: Create and link a Railway project
+
+```bash
+railway login
+railway init --name bifrost
+```
+
+### Step 2: Create the Bifrost service
+
+```bash
+railway add \
+  --image docker.io/maximhq/bifrost:<BIFROST_VERSION> \
+  --variables 'APP_HOST=0.0.0.0' \
+  --variables 'APP_PORT=8080' \
+  --variables 'PORT=8080'
+```
+
+Create the file that Bifrost will load. Every value is an `env.` reference, so the file carries no secrets:
+
+```bash
+cat > config.json <<'JSON'
+{
+  "$schema": "https://www.getbifrost.ai/schema",
+  "encryption_key": "env.BIFROST_ENCRYPTION_KEY",
+  "setup_token": "env.BIFROST_SETUP_TOKEN",
+  "client": {
+    "enforce_auth_on_inference": true
+  },
+  "config_store": {
+    "enabled": true,
+    "type": "postgres",
+    "config": {"host": "env.PG_HOST", "port": "env.PG_PORT", "user": "env.PG_USER", "password": "env.PG_PASSWORD", "db_name": "env.PG_DATABASE", "ssl_mode": "env.PG_SSL_MODE"}
+  },
+  "logs_store": {
+    "enabled": true,
+    "type": "postgres",
+    "config": {"host": "env.PG_HOST", "port": "env.PG_PORT", "user": "env.PG_USER", "password": "env.PG_PASSWORD", "db_name": "env.PG_DATABASE", "ssl_mode": "env.PG_SSL_MODE"}
+  }
+}
+JSON
+```
+
+### Step 3: Supply configuration and secrets
+
+The image entrypoint writes `BIFROST_CONFIG_B64` (or `BIFROST_CONFIG_JSON`) to `/app/data/config.json` on first boot, so no custom start command is needed.
+
+```bash
+export BIFROST_CONFIG_B64="$(base64 < config.json | tr -d '\n')"
+read -r -s -p 'PostgreSQL password: ' PG_PASSWORD; echo
+read -r -s -p 'Bifrost encryption key: ' BIFROST_ENCRYPTION_KEY; echo
+read -r -s -p 'Bifrost setup token: ' BIFROST_SETUP_TOKEN; echo
+
+printf '%s' "$BIFROST_CONFIG_B64" | railway variable set BIFROST_CONFIG_B64 --stdin
+railway variable set 'PG_HOST=<POSTGRES_HOST>'
+railway variable set 'PG_PORT=<POSTGRES_PORT>'
+railway variable set 'PG_USER=<POSTGRES_USER>'
+printf '%s' "$PG_PASSWORD" | railway variable set PG_PASSWORD --stdin
+railway variable set 'PG_DATABASE=<POSTGRES_DATABASE>'
+railway variable set 'PG_SSL_MODE=require'
+printf '%s' "$BIFROST_ENCRYPTION_KEY" | railway variable set BIFROST_ENCRYPTION_KEY --stdin
+printf '%s' "$BIFROST_SETUP_TOKEN" | railway variable set BIFROST_SETUP_TOKEN --stdin
+```
+
+When the Postgres service lives in the same Railway project, use reference variables instead of literal values: `${{Postgres.PGHOST}}`, `${{Postgres.PGPORT}}`, `${{Postgres.PGUSER}}`, `${{Postgres.PGPASSWORD}}`, and `${{Postgres.PGDATABASE}}`.
+
+`require` keeps the connection encrypted. Railway's PostgreSQL service serves TLS, including over the private network, so keep `require` for it as well; change the value only for a database you have verified does not offer TLS.
+
+Set the health-check path to `/health` and deploy one replica. The configuration requires authentication on inference routes. If external access is needed, generate a public domain, use the configured setup token to [create the first admin account](/quickstart/gateway/setting-up-auth), and [create a virtual key](/features/governance/virtual-keys) before sending inference traffic or sharing the hostname with clients.
+
+### Step 4: Verify
+
+```bash
+railway logs
+curl --fail --show-error https://<RAILWAY_HOSTNAME>/health
+```
+
+## SQLite storage alternative (OSS only)
+
+This alternative is available only for OSS Bifrost. For a single-instance SQLite deployment, create `config.json` from the [SQLite configuration](/deployment-guides/runtime-contract#sqlite), encode and inject it using Step 3, remove the PostgreSQL variables, and attach a Railway volume at `/app/data`.
+
+Before using the deployment, confirm that the mounted path is writable by container UID `1000`. Railway volumes can be root-owned; if the platform configuration cannot provide safe write access, use PostgreSQL instead. Keep one replica because SQLite files are not a replica-coordination mechanism.
+
+## Scaling and upgrades
+
+- OSS SQLite volume: one replica.
+- PostgreSQL-backed OSS configuration: one replica.
+- File-only OSS: multiple replicas only with identical immutable config and secrets.
+- Enterprise mesh: not qualified on this page; validate required peer networking or use release-qualified broker mode.
+
+Set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` to give Bifrost time after `SIGTERM`; the platform default is not a Bifrost guarantee. Pin versioned images and use Railway deployment history or the prior tag for rollback. Database migrations are not reversed automatically.
+
+## Troubleshooting
+
+- `service unavailable`: verify `PORT`, `APP_PORT`, target port, and `APP_HOST` are aligned.
+- Health timeout: inspect startup migration/database logs and adjust the deployment health timeout only after correcting connectivity.
+- `/app/data` permission error: the root-owned Railway volume is not writable by UID `1000`; use a safe ownership mechanism or PostgreSQL.
+- Configuration disappears: the deployment used ephemeral local storage.
+- Stream terminates during deploy: configure sufficient draining overlap and client retry behavior.
+
+See [Bifrost Deployment Requirements](/deployment-guides/runtime-contract), its [deployment verification checklist](/deployment-guides/runtime-contract#verify-the-deployment), and [Enterprise clustering](/enterprise/clustering) for the remaining operational guidance.
