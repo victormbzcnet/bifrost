@@ -4,8 +4,8 @@ go 1.27.5
 
 require (
 	github.com/bytedance/sonic v1.15.3-0.20260730064818-2a36d6da63e2
-	github.com/maximhq/bifrost/core v1.21.0
-	github.com/maximhq/bifrost/framework v1.18.0
+	github.com/maximhq/bifrost/core v1.22.0
+	github.com/maximhq/bifrost/framework v1.19.0
 )
 
 require (
@@ -68,7 +68,7 @@ require (
 	github.com/go-openapi/analysis v1.0.5 // indirect
 	github.com/go-openapi/core/json v0.0.5 // indirect
 	github.com/go-openapi/errors v0.22.9 // indirect
-	github.com/go-openapi/go-yaml v0.0.7 // indirect
+	github.com/go-openapi/go-yaml v0.1.0 // indirect
 	github.com/go-openapi/jsonpointer v1.0.4 // indirect
 	github.com/go-openapi/jsonreference v1.0.4 // indirect
 	github.com/go-openapi/loads v0.27.0 // indirect
